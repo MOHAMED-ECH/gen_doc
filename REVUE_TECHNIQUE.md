@@ -3,8 +3,13 @@
 Analyse statique et execution locale du depot a la revision `247a746`, confrontee a
 `DOSSIER_IMPLEMENTATION_IA_DOCUMENTAIRE.md`.
 
-Les defauts **C-01** et **C-02** ont ete reproduits en executant le code du depot.
-Les autres resultent de la lecture du code et sont signales comme tels.
+Deux passes : lecture du code, puis **execution de l'application pilotee par son API**.
+Les defauts **C-01, C-02, C-04, C-11 et C-12** ont ete reproduits sur l'application en
+fonctionnement ; les autres resultent de la lecture et sont signales comme tels.
+
+La seconde passe a **corrige deux conclusions** de la premiere version (portee reelle du
+transcript fabrique, gravite de C-04) et confirme trois points forts que la lecture
+sous-estimait (section 4b).
 
 ---
 
@@ -89,8 +94,13 @@ ni isolement d'un fichier en echec, ni progression par page.
 ### 3.3 De la preuve fabriquee
 
 - Tout fichier `.mp3/.mp4/.wav/.m4a/.mov` recoit un transcript invente
-  (« Segment de transcription prototype. », confiance 0,78, 0–4200 ms) qui devient une
-  citation opposable etiquetee `00:00:00-00:00:04`.
+  (« Segment de transcription prototype. », confiance 0,78, 0–4200 ms), affiche dans la
+  fiche document avec un badge « 78 % » et un timecode.
+  **Correction** : j'ecrivais que ce transcript devenait une citation opposable. C'est
+  *latent*, pas actif : l'extraction echoue sur un media, le document reste en
+  `needs_review`, et `answerQuestion()` ne retient que les documents `ready`. Le piege se
+  refermera des qu'une action de revue existera — `buildCitation()` privilegie deja
+  inconditionnellement le transcript et code en dur `00:00:00-00:00:04`.
 - `planGenerationProject()` renvoie cinq sections en dur, `evidence_count: 2` pour les deux
   premieres et `0` pour les trois suivantes, **quel que soit le corpus**.
 - A defaut d'extraction, la qualite du document est deduite de son extension
@@ -144,16 +154,35 @@ moteur RBAC/ACL repose sur une valeur choisie par le client. L'ecran Administrat
 **Correctif** : court terme, session signee liee a `DOSSIER_AUTH_MODE=required` et bandeau
 explicite en mode local ; moyen terme, validation OIDC avec sessions revocables.
 
-### C-04 — Cles d'idempotence non liees a l'identite (critique, lecture)
+### C-04 — La cle d'idempotence permet de lire une collection interdite (critique, exploite)
 
-`createBatch()` indexe sur `batch:${key}`, global a l'instance. Deux identites employant la
-meme cle recoivent le meme lot, et le chemin de rejeu ne repasse par aucun controle d'ACL :
-il retourne `store.batches.get(existing)` avec noms de fichiers, empreintes et texte
-extrait.
+**Correction** : j'estimais ce defaut « improbable a exploiter ». C'est faux, et il a ete
+exploite sur l'application en fonctionnement. `server.js` controle l'ACL sur la collection
+*declaree dans la requete*, puis `createBatch()` consulte un index global `batch:${key}` et
+renvoie le lot stocke **sans revalider quoi que ce soit**. Il suffit de declarer une
+collection ou l'on a le droit d'ingerer pour recevoir le lot d'une autre.
+
+```text
+# user_demo depose un document confidentiel sur col_policy, cle "Z1"
+# user_ops rejoue la cle "Z1" en declarant col_ops, ou il est contributeur
+   collection : col_policy
+   fichier    : remuneration-dg.txt
+   TEXTE EXTRAIT : 'CONFIDENTIEL: la remuneration du directeur general
+                    est de 1 850 000 dirhams.'
+
+# par la voie normale, le meme user_ops est correctement refuse :
+   GET /batches/{id}  -> collection_access_denied
+   GET /collections   -> ['col_ops']
+```
+
+Divulgation de contenu documentaire franchissant une frontiere de collection — ce que toute
+la couche d'autorisation existe pour empecher. Le seul obstacle est de deviner une cle, que
+le client choisit librement, sans contrainte de format ni d'entropie. `data/state.json`
+confirme l'index a plat (`["batch:k1", "batch_93ba..."]`) et sans expiration.
 
 **Correctif** : prefixer par identite et perimetre
-(`${actor.id}:${collectionId}:batch:${key}`), revalider l'ACL sur le rejeu, et faire
-expirer l'index (il croit indefiniment et est persiste a chaque ecriture).
+(`${actor.id}:${collectionId}:batch:${key}`), revalider l'ACL sur tout rejeu, imposer une
+longueur minimale de cle, faire expirer l'index. Ajouter le test rouge correspondant.
 
 ### C-05 — Filtrage du journal d'audit ouvert en cas de sujet introuvable (eleve, lecture)
 
@@ -211,6 +240,79 @@ archive sans le serveur.
   `Referrer-Policy`).
 - `persistUploadedFiles()` — qui ecrit les originaux et lance l'extraction, OCR compris —
   s'execute **avant** le controle d'idempotence de `addBatchFiles()`.
+
+### C-11 — Un clone frais demarre sans une seule icone (critique, reproduit)
+
+Le README donne `cd app` puis `node server.js`, **sans etape d'installation**. Or
+`package.json` declare `lucide` et `/vendor/lucide.js` sert le fichier depuis
+`node_modules`. Sur un clone frais, cette route renvoie une erreur 500.
+
+Cote navigateur, `renderIcons()` appelle `window.lucide?.createIcons()` : l'optional
+chaining rend l'echec **totalement silencieux**. Tous les `<i data-lucide>` restent vides.
+L'application perd son iconographie entiere, et surtout ses **boutons a icone seule**
+(fermer le tiroir, retirer un fichier, actualiser, ouvrir une ligne, envoyer une question),
+qui deviennent des carres cliquables sans libelle.
+
+**Correctif** : ajouter l'etape d'installation au README, et traiter l'absence comme un
+etat visible (repli ou bandeau) plutot qu'un echec silencieux — le §1.3 l'exige mot pour
+mot.
+
+### C-12 — Les erreurs non gerees divulguent l'arborescence du serveur (eleve, reproduit)
+
+Le `catch` global recopie `error.message` dans `detail` et `error.code` dans l'URI `type` :
+
+```json
+{
+  "type": "https://ia-documentaire.local/problems/ENOENT",
+  "status": 500,
+  "detail": "ENOENT: no such file or directory, stat
+             '/home/user/gen_doc/app/node_modules/lucide/dist/umd/lucide.min.js'"
+}
+```
+
+Incoherence frappante : le constructeur de paquets d'audit supprime exactement ce type
+d'information (`sanitizeForAudit()` -> `[redacted-local-path]`, `safeStorageReference()`),
+mais pas la reponse HTTP, canal bien plus expose.
+
+**Correctif** : message generique plus `correlation_id` cote client, detail complet dans le
+journal serveur uniquement.
+
+---
+
+## 4b. Ce que l'execution a confirme — dans les deux sens
+
+Trois points ou le code est **meilleur** que la lecture ne le suggerait :
+
+- **Le garde-fou numerique fonctionne, et il est astucieux.** `containsRequiredTokens()`
+  exige que tout terme de 4 chiffres ou plus soit litteralement present dans le document.
+  « budget de maintenance 2027 » repond avec sa preuve ; « … 2031 » s'abstient proprement,
+  la ou un moteur purement semantique aurait servi le chiffre de 2027 avec assurance. Bonne
+  intuition sur le risque n° 1 du §24.
+- **Aucune faille XSS trouvee.** Les 40 interpolations atteignant un `innerHTML` ont ete
+  auditees : toute valeur d'origine utilisateur ou documentaire passe par `escapeHtml()`,
+  y compris dans les attributs. Reserve : la discipline est *manuelle*, dans un produit dont
+  le §12.2 pose que le contenu documentaire est hostile par defaut.
+- **Le ZIP ecrit a la main est correct.** Teste sur 202 entrees : deterministe au bit pres,
+  noms non-ASCII preserves, drapeau UTF-8 `0x0800` pose, entrees vides gerees, entrees
+  chiffrees refusees. Limite : ni ZIP64 ni garde au-dela de 65 535 entrees ou 4 Go.
+
+Un point ou le moteur est **plus faible** que la lecture ne le montrait : pour moins de
+quatre termes utiles, `minimumScore` vaut 1 — un seul mot suffit. La requete « dirhams »
+renvoie une reponse affirmative avec « Couverture 100 % » et une preuve, alors qu'aucune
+question n'a ete posee. L'abstention protege des mauvaises reponses longues, pas des
+fausses certitudes courtes.
+
+### Preuve d'execution du workflow
+
+```text
+# POST /api/v1/batches/{id}/start
+evenements: 11
+premier  : 2026-08-29T22:11:23.738Z
+dernier  : 2026-08-29T22:11:23.738Z
+duree du workflow 11 etapes : IDENTIQUE (0 ms)
+```
+
+Les onze horodatages sont rigoureusement identiques.
 
 ---
 
@@ -350,9 +452,12 @@ aujourd'hui la seule preuve verifiable du produit.
 1. **Corriger C-01 et C-02 ensemble** : ancrer la regex anti-chemin, verifier reellement
    l'archive a la creation, ajouter le test « paquet cree apres configuration d'un
    fournisseur » (qui echoue aujourd'hui).
-2. **Fermer C-04 et C-05** : prefixer les cles d'idempotence par identite et perimetre,
-   revalider l'ACL sur le rejeu, faire echouer le filtre d'audit en refus quand le sujet est
-   introuvable.
+2. **Fermer C-04 en premier** : c'est la seule fuite de contenu demontree. Prefixer les
+   cles par identite et perimetre, revalider l'ACL sur tout rejeu, imposer une longueur
+   minimale de cle, faire expirer l'index, ajouter le test rouge correspondant.
+3. **Fermer C-05, C-11 et C-12** : refus quand le sujet d'audit n'est plus resolvable ;
+   etape d'installation au README et repli visible si l'iconographie manque ; message
+   generique et `correlation_id` cote client.
 3. **Alleger `GET /documents`** (C-06) et introduire une pagination par curseur.
 4. **Rendre l'interface honnete** : etiqueter « estime » toute qualite ou pagination deduite
    de l'extension ou de la taille ; supprimer le transcript factice ; remplacer le faux feu
