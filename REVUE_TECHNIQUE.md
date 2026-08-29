@@ -202,6 +202,72 @@ coordonnees sont extraites, normalisees et stockees pour chaque segment.
 
 ---
 
+## 1e. Les tests : ils verrouillent la fiction
+
+Deux moities. Les tests d'autorisation sont de vrais tests rouges : un administrateur
+plateforme n'obtient aucun acces documentaire implicite, un contributeur ops ne franchit pas
+vers `col_policy`, une identite suspendue est refusee en 403 et une inconnue en 401, codes
+d'erreur verifies. Ceux-la font leur travail.
+
+Les tests de la couche metier certifient le remplissage.
+
+**Le test qui rend la constante correcte :**
+
+```js
+test("generation planning marks sections without evidence", () => {
+  const store = createStore();                // aucun document
+  const project = planGenerationProject(store, ...);
+  assert.ok(project.coverage.some((item) => item.missing_sources));
+});
+```
+
+L'assertion est vraie par construction (`evidence_count` = 0 pour tout index >= 2) sur un
+store **sans aucun document**. Ce test ne peut pas echouer et ne peut rien detecter. Il
+transforme une constante en comportement attendu, ce qui la rend plus difficile a retirer
+qu'a ecrire.
+
+**Le test qui partage l'angle mort du code :**
+
+```js
+assert.doesNotMatch(packageText, /[A-Za-z]:[\\/]/);
+```
+
+C'est **la meme regex non ancree** que `containsProhibitedMaterial()` en production, celle
+qui prend le `s://` de toute URL pour un chemin Windows. Le test applique le predicat
+defaillant pour valider le predicat defaillant. Il passe uniquement parce que le store de
+test n'a aucun fournisseur configure.
+
+Trente-neuf tests au vert, et les deux defauts critiques du produit passent au travers.
+
+---
+
+## 1f. Le worker OCR : correct, et probablement inutilisable
+
+Le worker Python est la partie honnete du systeme : `extract_image()` renvoie `needs_ocr`
+avec un avertissement explicite quand aucun moteur n'est disponible — la « degradation
+explicite » du §1.3 que la couche Node pietine ailleurs.
+
+Mais il ne met rien en cache. Pour **chaque page** d'un PDF scanne :
+
+```text
+ocr_pdf_page(page)
+  -> ocr_capabilities()      2 sous-processus (--list-langs, --version)
+  -> ocr_image(page)
+       -> ocr_capabilities()  2 sous-processus de plus
+       -> find_tesseract_runtime()   sondages disque repetes
+       -> pdftoppm + tesseract       le travail utile
+
+soit ~4 lancements inutiles par page, avant tout OCR reel.
+```
+
+Sur un PDF scanne de 100 pages : environ 400 lancements de processus superflus. Et
+`document-extractor.js` plafonne l'ensemble du worker a `timeout: 60_000`. **L'OCR d'un
+document scanne de taille reelle — la capacite phare FR-003 — expire tres probablement et
+remonte comme extraction echouee.** Correctif : memoiser `ocr_capabilities()`, quelques
+lignes.
+
+---
+
 ## 2. Ce qui vaut d'etre conserve
 
 Trois choses, qu'il faut qualifier honnetement : elles sont bien ecrites, et aujourd'hui
@@ -214,6 +280,15 @@ sans valeur d'usage.
   chemin d'acces dans l'interface.
 - **La construction du paquet d'audit** : JSON canonique, ZIP deterministe, manifeste et
   checksums. Ce sont sa verification et son ancre de confiance qui ne tiennent pas.
+- **Les tests d'autorisation, et eux seuls** : de vrais tests rouges sur les refus d'ACL,
+  codes et statuts verifies. Le reste de la suite est a reecrire avec la logique qu'elle
+  certifie.
+- **`provision-ocr.ps1`** : versions epinglees, SHA-256 verifie sur l'installeur *et* sur
+  chaque modele de langue, manifeste d'integrite. Hygiene de chaine d'approvisionnement
+  serieuse, a porter hors Windows.
+- **La feuille de style en tant que code** : 200 classes definies, *aucune* morte, six
+  `!important`, quatre niveaux de `z-index`. Les critiques portent sur la typographie et les
+  contrastes, pas sur la tenue du fichier.
 
 Le reste de la couche metier est a reecrire, pas a corriger. Ce n'est pas du code
 imparfait : c'est du remplissage en attendant le vrai.
