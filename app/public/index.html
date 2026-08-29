@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Dossier | IA documentaire</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <aside class="sidebar" id="sidebar">
+      <div class="brand-lockup">
+        <div class="brand-mark"><i data-lucide="files"></i></div>
+        <div class="brand-copy">
+          <strong>Dossier</strong>
+          <span>IA documentaire</span>
+        </div>
+      </div>
+
+      <nav class="primary-nav" aria-label="Navigation principale">
+        <button class="nav-item active" data-view="ingest" title="Nouveau lot">
+          <i data-lucide="scan-line"></i><span>Nouveau lot</span>
+        </button>
+        <button class="nav-item" data-view="library" title="Bibliothèque">
+          <i data-lucide="library-big"></i><span>Bibliothèque</span>
+        </button>
+        <button class="nav-item" data-view="question" title="Question">
+          <i data-lucide="message-square-text"></i><span>Question</span>
+        </button>
+        <button class="nav-item" data-view="generation" title="Génération">
+          <i data-lucide="file-output"></i><span>Génération</span>
+        </button>
+        <button class="nav-item" data-view="quality" title="Centre qualité">
+          <i data-lucide="shield-check"></i><span>Centre qualité</span>
+        </button>
+        <button class="nav-item" data-view="admin" title="Administration">
+          <i data-lucide="settings-2"></i><span>Administration</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-runtime">
+        <span class="runtime-dot"></span>
+        <div>
+          <strong id="sidebar-runtime-label">Hors ligne strict</strong>
+          <span id="sidebar-runtime-detail">Sortie réseau bloquée</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <header class="app-header">
+        <div class="header-title">
+          <span class="workspace-name">Organisation pilote / Politiques internes</span>
+          <h1 id="view-title">Nouveau lot</h1>
+        </div>
+        <div class="header-actions">
+          <span class="system-chip" id="runtime-chip"><i data-lucide="wifi-off"></i><span>Hors ligne</span></span>
+          <span class="system-chip" id="health"><span class="health-dot"></span><span>Connexion API</span></span>
+          <button class="icon-button" title="Notifications" aria-label="Notifications"><i data-lucide="bell"></i></button>
+          <button class="user-button" id="current-user" title="Identité active" aria-label="Identité active">AD</button>
+        </div>
+      </header>
+
+      <section class="view active" id="view-ingest">
+        <div class="ingest-grid">
+          <section class="tool-panel ingest-setup">
+            <div class="section-heading">
+              <div><span class="eyebrow">Configuration du lot</span><h2>Sources et politique</h2></div>
+              <span class="step-count">01</span>
+            </div>
+
+            <div class="field-grid">
+              <label class="field">Collection
+                <select id="collection"></select>
+              </label>
+              <label class="field">Confidentialité
+                <select id="confidentiality">
+                  <option value="interne">Interne</option>
+                  <option value="restreint">Restreint</option>
+                  <option value="confidentiel">Confidentiel</option>
+                </select>
+              </label>
+            </div>
+
+            <input id="file-input" type="file" multiple hidden />
+            <label class="dropzone" id="dropzone" for="file-input">
+              <span class="dropzone-icon"><i data-lucide="upload-cloud"></i></span>
+              <strong>Déposer des documents</strong>
+              <span>PDF, Office, images, texte, audio ou vidéo</span>
+              <span class="link-label">Parcourir les fichiers</span>
+            </label>
+
+            <div class="selected-files" id="selected-files">
+              <div class="compact-empty">Aucun fichier sélectionné</div>
+            </div>
+
+            <div class="ingest-footer">
+              <div class="selection-total"><strong id="file-count">0 fichier</strong><span id="file-total">0 octet</span></div>
+              <button class="primary-button" id="analyze" disabled>
+                <i data-lucide="play"></i><span>Analyser le lot</span>
+              </button>
+            </div>
+          </section>
+
+          <section class="tool-panel process-panel">
+            <div class="section-heading">
+              <div><span class="eyebrow">Orchestration</span><h2>Traitement</h2></div>
+              <span class="batch-state" id="batch-state">En attente</span>
+            </div>
+
+            <div class="process-empty" id="process-empty">
+              <i data-lucide="workflow"></i>
+              <strong>Aucun lot en cours</strong>
+              <span>Les étapes apparaîtront après le lancement.</span>
+            </div>
+
+            <div class="process-content" id="process-content" hidden>
+              <div class="progress-summary">
+                <div><span id="batch-id">LOT</span><strong id="batch-summary">Préparation</strong></div>
+                <strong id="batch-progress-value">0%</strong>
+              </div>
+              <div class="progress-track"><span id="batch-progress-bar"></span></div>
+              <ol class="timeline" id="timeline"></ol>
+            </div>
+          </section>
+        </div>
+
+        <section class="recent-strip">
+          <div class="section-heading compact">
+            <div><span class="eyebrow">Historique</span><h2>Lots récents</h2></div>
+            <button class="text-button" data-go-view="library">Voir la bibliothèque <i data-lucide="arrow-right"></i></button>
+          </div>
+          <div class="recent-batches" id="recent-batches"></div>
+        </section>
+      </section>
+
+      <section class="view" id="view-library">
+        <section class="table-surface">
+          <div class="table-toolbar">
+            <div class="search-control"><i data-lucide="search"></i><input id="library-filter" placeholder="Rechercher dans la bibliothèque" /></div>
+            <div class="toolbar-group">
+              <select id="library-type" aria-label="Filtrer par type"><option value="">Tous les types</option></select>
+              <select id="library-status" aria-label="Filtrer par statut">
+                <option value="">Tous les statuts</option><option value="ready">Prêt</option><option value="needs_review">À revoir</option>
+              </select>
+              <button class="icon-button bordered" id="refresh-library" title="Actualiser" aria-label="Actualiser"><i data-lucide="refresh-cw"></i></button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="documents-table">
+              <thead><tr><th>Document</th><th>Type</th><th>Langue</th><th>Étendue</th><th>Qualité</th><th>Statut</th><th>Classification</th><th></th></tr></thead>
+              <tbody id="documents"></tbody>
+            </table>
+          </div>
+          <div class="table-footer"><span id="document-count">0 document</span><span>Tri : import récent</span></div>
+        </section>
+      </section>
+
+      <section class="view" id="view-question">
+        <div class="qa-grid">
+          <section class="answer-workspace">
+            <div class="answer-toolbar">
+              <select id="question-collection" aria-label="Collection de recherche"></select>
+              <span class="strict-badge"><i data-lucide="shield-check"></i>Sources strictes</span>
+            </div>
+            <div class="answer-body" id="answer">
+              <div class="answer-empty"><i data-lucide="message-square-text"></i><strong>Nouvelle question</strong><span>La réponse restera limitée au corpus autorisé.</span></div>
+            </div>
+            <form class="question-composer" id="question-form">
+              <textarea id="question-text" rows="2" placeholder="Posez une question sur vos documents"></textarea>
+              <button class="icon-button primary-icon" id="ask" type="submit" title="Envoyer" aria-label="Envoyer"><i data-lucide="arrow-up"></i></button>
+            </form>
+          </section>
+          <aside class="evidence-panel">
+            <div class="section-heading compact"><div><span class="eyebrow">Traçabilité</span><h2>Preuves</h2></div><span id="evidence-count" class="counter">0</span></div>
+            <div id="evidence-list" class="evidence-list"><div class="compact-empty">Aucune preuve sélectionnée</div></div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="view" id="view-generation">
+        <div class="generation-grid">
+          <section class="tool-panel brief-panel">
+            <div class="section-heading"><div><span class="eyebrow">Projet</span><h2>Brief documentaire</h2></div><span class="step-count">01</span></div>
+            <label class="field">Titre<input id="gen-title" value="Synthèse de contrôle documentaire" /></label>
+            <label class="field">Objectif<textarea id="gen-objective" rows="4">Produire une note sourcee pour revue humaine.</textarea></label>
+            <div class="field-grid">
+              <label class="field">Public<select id="gen-audience"><option>Direction</option><option>Équipe métier</option><option>Audit</option></select></label>
+              <label class="field">Langue<select id="gen-language"><option value="fr">Français</option><option value="en">English</option><option value="ar">العربية</option></select></label>
+            </div>
+            <button class="primary-button full-button" id="plan-gen"><i data-lucide="list-tree"></i>Construire le plan</button>
+          </section>
+          <section class="tool-panel plan-panel">
+            <div class="section-heading"><div><span class="eyebrow">Couverture</span><h2>Plan et sources</h2></div><span class="batch-state" id="plan-state">Brouillon</span></div>
+            <div id="generation-plan" class="process-empty"><i data-lucide="file-stack"></i><strong>Aucun plan</strong><span>Le plan signalera les sections sans preuve.</span></div>
+          </section>
+        </div>
+      </section>
+
+      <section class="view" id="view-quality">
+        <div class="metric-grid">
+          <article class="metric"><span>Qualité moyenne</span><strong id="metric-ocr">-</strong><small id="metric-ocr-detail">Corpus courant</small></article>
+          <article class="metric"><span>Documents prêts</span><strong id="metric-ready">-</strong><small>Index interrogeable</small></article>
+          <article class="metric warning-metric"><span>À revoir</span><strong id="metric-review">-</strong><small>Action humaine</small></article>
+          <article class="metric"><span>Événements d’audit</span><strong id="metric-audit">-</strong><small>Chaîne de provenance</small></article>
+        </div>
+        <section class="table-surface quality-table">
+          <div class="section-heading compact"><div><span class="eyebrow">File de contrôle</span><h2>Revues prioritaires</h2></div></div>
+          <div id="review-queue" class="review-queue"></div>
+        </section>
+      </section>
+
+      <section class="view" id="view-admin">
+        <div class="admin-tabs" role="tablist">
+          <button class="admin-tab active" data-admin-tab="ai"><i data-lucide="cpu"></i>IA et exécution</button>
+          <button class="admin-tab" data-admin-tab="access"><i data-lucide="users-round"></i>Identités et accès</button>
+          <button class="admin-tab" data-admin-tab="policies"><i data-lucide="sliders-horizontal"></i>Politiques</button>
+          <button class="admin-tab" data-admin-tab="audit"><i data-lucide="scroll-text"></i>Audit</button>
+        </div>
+
+        <section class="admin-view active" id="admin-ai">
+          <section class="runtime-band">
+            <div><span class="eyebrow">Mode d’exécution</span><h2>Routage des traitements IA</h2></div>
+            <div class="segmented-control" id="runtime-modes">
+              <button data-runtime-mode="offline_strict"><i data-lucide="wifi-off"></i><span>Hors ligne strict</span></button>
+              <button data-runtime-mode="local_preferred"><i data-lucide="hard-drive"></i><span>Local prioritaire</span></button>
+              <button data-runtime-mode="external_allowed"><i data-lucide="cloud"></i><span>Cloud autorisé</span></button>
+            </div>
+          </section>
+          <div class="policy-notice" id="runtime-notice"><i data-lucide="shield-check"></i><div><strong>Sortie réseau bloquée</strong><span>Aucun contenu documentaire ne peut quitter la machine.</span></div></div>
+          <div class="section-heading provider-heading"><div><span class="eyebrow">Registre</span><h2>Fournisseurs IA</h2></div><span id="provider-count" class="counter">0</span></div>
+          <div class="provider-grid" id="provider-grid"></div>
+        </section>
+
+        <section class="admin-view" id="admin-access">
+          <section class="access-summary-band">
+            <div><span class="eyebrow">Contrôle d’accès</span><h2>Identités applicatives</h2></div>
+            <div class="access-summary-metrics">
+              <div><span>Mode</span><strong id="access-auth-mode">Local contrôlé</strong></div>
+              <div><span>Utilisateurs</span><strong id="access-user-count">0</strong></div>
+              <div><span>Rôles</span><strong id="access-role-count">0</strong></div>
+            </div>
+          </section>
+          <section class="approval-queue" id="approval-queue" hidden>
+            <div class="section-heading compact"><div><span class="eyebrow">Double contrôle</span><h2>Décisions en attente</h2></div><span class="counter" id="approval-count">0</span></div>
+            <div id="approval-list"></div>
+          </section>
+          <div class="access-layout">
+            <section class="table-surface access-panel"><div class="section-heading compact"><div><span class="eyebrow">Registre</span><h2>Utilisateurs</h2></div></div><div class="access-user-list" id="access-users"></div></section>
+            <section class="table-surface access-panel"><div class="section-heading compact"><div><span class="eyebrow">Habilitations</span><h2>Droits par collection</h2></div><button class="secondary-button compact-button" id="new-grant"><i data-lucide="folder-plus"></i>Ajouter</button></div><div class="access-grant-list" id="access-grants"></div></section>
+          </div>
+        </section>
+
+        <section class="admin-view" id="admin-policies">
+          <div class="policy-layout">
+            <section class="table-surface"><div class="section-heading compact"><div><span class="eyebrow">Configuration</span><h2>Politique effective</h2></div><button class="secondary-button" id="refresh-extraction"><i data-lucide="refresh-cw"></i>Actualiser les moteurs</button></div><div id="admin-settings" class="settings-list"></div></section>
+            <aside class="policy-summary"><i data-lucide="database-backup"></i><strong id="storage-summary-title">État durable</strong><span id="storage-summary-detail">Chargement du statut de persistance</span></aside>
+          </div>
+        </section>
+
+        <section class="admin-view" id="admin-audit">
+          <div class="audit-toolbar"><div><span class="eyebrow">Exports vérifiables</span><h2>Paquets d’audit</h2></div><button class="secondary-button" id="make-audit"><i data-lucide="package-check"></i>Créer un paquet d’audit</button></div>
+          <div class="audit-package-list" id="audit-packages"></div>
+          <div class="section-heading compact audit-event-heading"><div><span class="eyebrow">Journal immuable</span><h2>Événements récents</h2></div><span class="counter" id="audit-event-count">0</span></div>
+          <div id="audit-events" class="audit-events"></div>
+        </section>
+      </section>
+    </main>
+
+    <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+    <aside class="document-drawer" id="document-drawer" aria-hidden="true">
+      <div class="drawer-header"><div><span class="eyebrow">Document</span><h2 id="drawer-title">Détail</h2></div><button class="icon-button" id="close-drawer" title="Fermer" aria-label="Fermer"><i data-lucide="x"></i></button></div>
+      <div class="drawer-body" id="drawer-body"></div>
+    </aside>
+
+    <dialog class="provider-dialog" id="provider-dialog">
+      <form method="dialog" id="provider-form">
+        <div class="dialog-header"><div><span class="eyebrow">Fournisseur IA</span><h2 id="provider-dialog-title">Configurer</h2></div><button class="icon-button" value="cancel" title="Fermer" aria-label="Fermer"><i data-lucide="x"></i></button></div>
+        <input id="provider-id" type="hidden" />
+        <label class="field">Endpoint<input id="provider-endpoint" type="url" required /></label>
+        <label class="field">Modèle par défaut<input id="provider-model" placeholder="Nom du modèle approuvé" /></label>
+        <label class="field" id="provider-key-field">Clé API<input id="provider-key" type="password" autocomplete="new-password" placeholder="La clé ne sera jamais réaffichée" /></label>
+        <div class="dialog-notice"><i data-lucide="key-round"></i><span>Le serveur conserve uniquement une référence de coffre et une empreinte partielle.</span></div>
+        <div class="dialog-actions"><button class="secondary-button" value="cancel">Annuler</button><button class="primary-button" id="save-provider" value="default"><i data-lucide="save"></i>Enregistrer</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="provider-dialog" id="audit-dialog">
+      <form method="dialog" id="audit-form">
+        <div class="dialog-header"><div><span class="eyebrow">Export gouverné</span><h2>Créer un paquet d’audit</h2></div><button class="icon-button" value="cancel" title="Fermer" aria-label="Fermer"><i data-lucide="x"></i></button></div>
+        <div class="field-grid">
+          <label class="field">Périmètre<select id="audit-scope" required></select></label>
+          <label class="field">Durée de validité<select id="audit-expiry" required><option value="1">1 jour</option><option value="7" selected>7 jours</option><option value="30">30 jours</option></select></label>
+        </div>
+        <label class="toggle-field" id="audit-content-option" for="audit-include-content"><span><strong>Inclure le contenu documentaire</strong><small id="audit-content-help">Ajoute les textes extraits, segments, figures et transcriptions autorisés.</small></span><input id="audit-include-content" type="checkbox" /></label>
+        <label class="field" id="audit-justification-field" hidden>Justification de l’accès au contenu<textarea id="audit-justification" minlength="12" rows="3" placeholder="Motif précis de l’export et destinataire prévu"></textarea></label>
+        <div class="dialog-notice"><i data-lucide="shield-check"></i><span>Le périmètre, l’identité, la justification et la décision d’autorisation seront inscrits dans le paquet signé.</span></div>
+        <div class="dialog-actions"><button class="secondary-button" value="cancel">Annuler</button><button class="primary-button" id="create-audit-package" value="default"><i data-lucide="package-check"></i>Créer et signer</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="provider-dialog access-dialog" id="identity-dialog">
+      <form method="dialog" id="identity-form">
+        <div class="dialog-header"><div><span class="eyebrow">Identité applicative</span><h2 id="identity-dialog-title">Modifier les accès</h2></div><button class="icon-button" value="cancel" title="Fermer" aria-label="Fermer"><i data-lucide="x"></i></button></div>
+        <input id="identity-id" type="hidden" /><input id="identity-revision" type="hidden" />
+        <div class="identity-dialog-summary" id="identity-dialog-summary"></div>
+        <fieldset class="role-fieldset"><legend>Rôles globaux</legend><div class="role-option-list" id="identity-role-options"></div></fieldset>
+        <label class="field" id="identity-privileged-justification-field" hidden>Justification de l’élévation privilégiée<textarea id="identity-privileged-justification" minlength="12" rows="3" placeholder="Responsabilité, durée et nécessité de l’élévation"></textarea></label>
+        <label class="toggle-field" for="identity-active"><span><strong>Identité active</strong><small>La suspension bloque immédiatement toute nouvelle requête.</small></span><input id="identity-active" type="checkbox" /></label>
+        <div class="dialog-notice"><i data-lucide="shield-check"></i><span>La modification est versionnée et enregistrée avec son état avant et après.</span></div>
+        <div class="dialog-actions"><button class="secondary-button" value="cancel">Annuler</button><button class="primary-button" id="save-identity" value="default"><i data-lucide="save"></i>Enregistrer</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="provider-dialog access-dialog" id="grant-dialog">
+      <form method="dialog" id="grant-form">
+        <div class="dialog-header"><div><span class="eyebrow">Habilitation documentaire</span><h2 id="grant-dialog-title">Ajouter un droit</h2></div><button class="icon-button" value="cancel" title="Fermer" aria-label="Fermer"><i data-lucide="x"></i></button></div>
+        <input id="grant-id" type="hidden" /><input id="grant-revision" type="hidden" />
+        <div class="field-grid">
+          <label class="field">Identité<select id="grant-user" required></select></label>
+          <label class="field">Collection<select id="grant-collection" required></select></label>
+        </div>
+        <label class="field">Niveau d’accès<select id="grant-access-level" required><option value="viewer">Lecture</option><option value="contributor">Contribution</option><option value="manager">Gestion</option></select></label>
+        <label class="toggle-field" for="grant-content-export"><span><strong>Demander l’export du contenu</strong><small id="grant-content-help">Une seconde identité devra approuver ce droit sensible.</small></span><input id="grant-content-export" type="checkbox" /></label>
+        <label class="field" id="grant-request-justification-field" hidden>Justification de la demande<textarea id="grant-request-justification" minlength="12" rows="3" placeholder="Mission, périmètre et nécessité d’accès"></textarea></label>
+        <label class="field" id="grant-revocation-field" hidden>Justification de la révocation<textarea id="grant-revocation-justification" minlength="12" rows="3" placeholder="Motif du retrait immédiat de l’habilitation"></textarea></label>
+        <div class="dialog-notice"><i data-lucide="git-pull-request-arrow"></i><span id="grant-dialog-notice">L’habilitation standard est immédiate. L’export du contenu reste bloqué jusqu’à une décision indépendante.</span></div>
+        <div class="dialog-actions split-actions"><button class="danger-button" id="revoke-grant" type="button" hidden><i data-lucide="folder-x"></i>Révoquer</button><span></span><button class="secondary-button" value="cancel">Annuler</button><button class="primary-button" id="save-grant" value="default"><i data-lucide="save"></i>Enregistrer</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="provider-dialog access-dialog" id="approval-dialog">
+      <form method="dialog" id="approval-form">
+        <div class="dialog-header"><div><span class="eyebrow">Double contrôle</span><h2>Décider la demande</h2></div><button class="icon-button" value="cancel" title="Fermer" aria-label="Fermer"><i data-lucide="x"></i></button></div>
+        <input id="approval-type" type="hidden" /><input id="approval-grant-id" type="hidden" /><input id="approval-revision" type="hidden" />
+        <div class="approval-dialog-summary" id="approval-dialog-summary"></div>
+        <label class="field">Motif de la décision<textarea id="approval-justification" minlength="12" rows="3" required placeholder="Contrôle effectué et fondement de la décision"></textarea></label>
+        <div class="dialog-notice"><i data-lucide="user-round-check"></i><span>Le demandeur ne peut pas décider sa propre demande. La décision devient immédiatement effective et auditable.</span></div>
+        <div class="dialog-actions"><button class="secondary-button" value="cancel">Annuler</button><button class="danger-button" id="reject-approval" value="reject"><i data-lucide="x-circle"></i>Refuser</button><button class="primary-button" id="approve-approval" value="approve"><i data-lucide="check-circle-2"></i>Approuver</button></div>
+      </form>
+    </dialog>
+
+    <div class="toast-region" id="toast-region" aria-live="polite"></div>
+    <script src="/vendor/lucide.js"></script>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>
