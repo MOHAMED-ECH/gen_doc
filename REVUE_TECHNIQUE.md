@@ -15,9 +15,32 @@ sous-estimait (section 4b).
 
 ## 1. Verdict
 
-Le depot contient deux projets superposes, de maturite tres inegale.
+**Ce n'est pas une application incomplete. C'est un document d'architecture rendu sous
+forme de maquette qui tourne — et la maquette ne tourne pas sur une autre machine que
+celle de son auteur.**
 
-**Le socle de gouvernance est excellent.** Controle d'acces, chaine de provenance
+Le depot contient beaucoup de code correct qui ne sert a rien aujourd'hui. Le moteur
+d'autorisation est bien ecrit, et inatteignable depuis l'interface. Le worker d'extraction
+est serieux, et ses dependances ne sont declarees nulle part, donc il ne fonctionne pas. Le
+constructeur de paquets d'audit est rigoureux, et il produit des archives qui
+s'auto-invalident. Un code de qualite qu'on ne peut pas executer a, en valeur produit,
+exactement le meme poids qu'un code absent.
+
+Trois affirmations, chacune verifiee sur l'application en marche :
+
+- **Elle n'est pas exploitable.** Pas « limitee » : inutilisable en l'etat sur toute machine
+  autre que celle d'origine, et sur celle-ci meme, plafonnee a 12 Mo par fichier et figee
+  au-dela de quelques centaines de documents.
+- **Sa logique metier est majoritairement simulee.** Les quatorze decisions que le produit
+  pretend prendre sont des constantes, des ternaires ou des sous-chaines de noms de
+  fichiers.
+- **Son interface conduit a des impasses.** Le sous-systeme le plus abouti du code n'a aucun
+  chemin d'acces, et le test visuel officiel du projet certifie cette impasse comme
+  comportement attendu.
+
+### Detail
+
+**Le socle de gouvernance est bien ecrit — mais inexploitable.** Controle d'acces, chaine de provenance
 d'extraction, journal d'audit et paquet d'audit signe sont ecrits avec un soin rare pour
 un prototype : verrouillage optimiste par revision, double controle demandeur != decideur,
 justifications obligatoires, secrets qui ne touchent jamais le disque, ZIP deterministe et
@@ -47,7 +70,155 @@ seuils de gouvernance qu'aucune ligne de code ne lit.
 
 ---
 
-## 2. Ce qui est deja de niveau production
+## 1b. Exploitabilite : peut-on reellement s'en servir ?
+
+### Un clone frais, en suivant le README a la lettre
+
+Le README donne `cd app` puis `node server.js`. Aucune installation de dependances, ni
+Node, ni Python. Il n'existe dans tout le depot **ni `requirements.txt`, ni
+`pyproject.toml`, ni `Pipfile`**, et le mot `pip` n'apparait nulle part.
+
+```text
+$ node server.js
+IA documentaire MVP running on http://localhost:5199
+
+$ curl /vendor/lucide.js
+HTTP 500          # toute l'iconographie disparait, en silence
+
+$ python3 workers/extractor.py --capabilities
+  "pdf": false   "docx": false   "xlsx": false
+  "pptx": false  "images": false "text": true
+  "ocr": { "available": false }
+
+$ # depot d'un PDF, le format central du produit :
+  statut : failed
+  message: No module named 'pdfplumber'
+```
+
+Une plateforme documentaire qui, a l'installation, accepte les `.txt` et rien d'autre.
+Comme `renderIcons()` emploie `window.lucide?.createIcons()`, l'absence d'icones ne produit
+aucun message : les boutons a icone seule (fermer, retirer, actualiser, envoyer une
+question) deviennent des carres vides sans libelle.
+
+### Meme entierement provisionnee
+
+- **12 Mo par fichier, 14 Mo par lot**, imposes par un transport base64 dans un corps JSON
+  charge en memoire des deux cotes. Le corpus vise par le dossier ne rentre pas.
+- **Windows uniquement en pratique** : `tesseract.exe`, `C:/Program Files/Tesseract-OCR`,
+  provisionnement PowerShell, Python cherche dans `%USERPROFILE%\.cache\codex-runtimes\...`,
+  Playwright importe depuis `C:/Users/XPS/...`, Edge depuis `C:\Program Files (x86)\...`.
+- **Une seule identite** : le client envoie `X-Dossier-User: state.session.id`, et la session
+  derive de ce meme en-tete. Aucun menu de compte, aucune deconnexion, aucun selecteur.
+- **Le serveur se fige a mesure que le corpus grandit.**
+
+```text
+# cout d'UNE requete mutante, mesure
+   documents |  ecriture d'etat
+          10 |     127 ms
+         100 |    1180 ms
+         500 |    5111 ms
+        1000 |    9038 ms
+
+# dont, a 1000 documents, en blocage total de l'event loop :
+   structuredClone du catalogue : 2395 ms
+   JSON.stringify indente       : 3390 ms
+   fichier reecrit              : 208,5 Mo
+```
+
+Mille documents, c'est un petit service. A ce volume, chaque question posee gele le serveur
+pres de six secondes **pour tous les utilisateurs**. Ce n'est pas une dette de performance :
+c'est un plafond d'usage atteint avant le premier deploiement reel.
+
+### Que peut-on effectivement produire ?
+
+Une reponse affichee a l'ecran avec ses extraits. C'est tout. Pas de document genere (le
+pipeline s'arrete au plan), pas d'export DOCX / PDF / Markdown, pas de rapport de revue. Le
+seul artefact telechargeable est le paquet d'audit, et il se bloque tout seul des qu'un
+administrateur a configure un fournisseur.
+
+---
+
+## 1c. Logique metier : qu'est-ce qui calcule vraiment ?
+
+Le **worker Python** (604 lignes) fait un vrai travail : segments, pages, coordonnees,
+methode, confiance. C'est la seule brique qui transforme une entree en connaissance. La
+**couche metier Node** empilee dessus n'ajoute presque aucun calcul :
+
+| Ce que le produit annonce | Ce que le code fait | Verdict |
+|---|---|---|
+| Classification documentaire | Cherche « contrat », « rapport » dans le *nom du fichier* | sous-chaine |
+| Score de qualite | Table sur l'extension : `.pdf` -> 0,94, image -> 0,82 | constante |
+| Nommage normalise | Concatenation date + type + slug, appliquee d'office | mecanique |
+| Nombre de pages | Si extraction absente : `Math.ceil(taille / 120000)` | invente |
+| Plan de livrable | Cinq titres en dur, identiques quels que soient corpus et langue | constante |
+| Sections sans preuve | `evidence_count` = 2 pour les index 0-1, 0 ensuite | index de boucle |
+| Affirmations verifiees | Une phrase unique et invariable | constante |
+| Couverture | `supported ? 1 : 0` | ternaire |
+| Conflits entre sources | `conflicts: []`, jamais alimente | vide |
+| Transcription audio/video | Segment invente, confiance 0,78, 0-4200 ms | fabrique |
+| Detection de cachets | Regex sur quatre mots : cachet, tampon, sceau, seal | regex |
+| Proprietaire du document | `owner: "demo.user"` — identite **inexistante** (les comptes sont `user_demo`, `user_ops`...), alors que `actorId` est dans la portee | litteral mort |
+| Seuils de gouvernance | Trois litteraux affiches, lus par aucun code | decoratif |
+| Routage des modeles IA | `resolveAiRoute()` calcule une route qu'aucun appelant n'utilise | sans effet |
+
+Le champ `owner` resume le probleme : dans un produit dont la these est « conserver une
+chaine de preuve complete de l'original jusqu'a chaque phrase produite », le champ qui
+repond a « qui a verse ce document ? » est une chaine litterale ne correspondant a aucun
+compte, alors que l'identite reelle etait dans la portee de la fonction.
+
+---
+
+## 1d. UX/UI : le meilleur code du depot n'a aucun chemin d'acces
+
+Le moteur d'habilitations est la partie la plus travaillee du projet. Il est **impossible a
+exercer depuis l'interface** :
+
+- le client envoie toujours `X-Dossier-User: state.session.id` ;
+- `state.session` provient de `GET /session`, qui derive du meme en-tete ;
+- aucun ecran ne permet de changer d'identite (le bouton en haut a droite n'a pas de
+  gestionnaire de clic) ;
+- le bouton « Decider » ne s'affiche que si `approval.requested_by !== state.session.id`.
+
+Toute demande d'approbation creee depuis l'interface est donc **definitivement bloquee**.
+Plus revelateur : `tests/visual-qa.mjs` cree une demande d'export de contenu puis **attend
+explicitement** l'apparition de « Second valideur requis » comme etat final reussi. La
+recette officielle valide le blocage comme comportement attendu.
+
+### Ce qui est affiche mais ne fait rien
+
+| Element | Comportement reel |
+|---|---|
+| Cloche de notification | Aucun gestionnaire d'evenement. Decor. |
+| Bouton d'identite | Seuls son libelle et son `title` sont ecrits. Pas de menu, pas de deconnexion. |
+| Fil d'Ariane du header | « Organisation pilote / Politiques internes » ecrit en dur dans `index.html`. Ment des qu'on change de collection. |
+| Bouton « Reviser » | Ouvre un tiroir en lecture seule. Aucune decision possible. |
+| Bouton « Valider » fournisseur | Repond « Configuration valide » sans rien contacter, pas meme Ollama en local. |
+| Seuils (ecran Politiques) | Affiches, non modifiables, lus par aucun code. |
+| Selecteur de collection (Generation) | Il n'y en a pas : le corpus est lu sur `#collection`, sur un autre onglet. |
+
+L'affordance la plus importante du produit est absente : **« ouvrir a la page »**. Cliquer
+une preuve ouvre une fiche de metadonnees, jamais la page surlignee — alors que les
+coordonnees sont extraites, normalisees et stockees pour chaque segment.
+
+---
+
+## 2. Ce qui vaut d'etre conserve
+
+Trois choses, qu'il faut qualifier honnetement : elles sont bien ecrites, et aujourd'hui
+sans valeur d'usage.
+
+- **Le worker Python d'extraction** : la seule brique qui produise vraiment de la
+  connaissance. Il lui manque un `requirements.txt` et la portabilite hors Windows.
+- **`authorization.js`** : modele de permissions correct, verrouillage optimiste, double
+  controle, garde du dernier administrateur actif. Valeur produit actuelle : nulle, faute de
+  chemin d'acces dans l'interface.
+- **La construction du paquet d'audit** : JSON canonique, ZIP deterministe, manifeste et
+  checksums. Ce sont sa verification et son ancre de confiance qui ne tiennent pas.
+
+Le reste de la couche metier est a reecrire, pas a corriger. Ce n'est pas du code
+imparfait : c'est du remplissage en attendant le vrai.
+
+Detail des mecanismes corrects, pour memoire :
 
 - **RBAC + ACL par collection** (`authorization.js`) : permissions globales et par
   collection separees, filtrage avant lecture / question / ingestion / generation / export,
@@ -449,7 +620,11 @@ aujourd'hui la seule preuve verifiable du produit.
 
 ### P0 — Reparer et dire la verite (environ 1 semaine)
 
-1. **Corriger C-01 et C-02 ensemble** : ancrer la regex anti-chemin, verifier reellement
+1. **Declarer les dependances** : un `requirements.txt` (pdfplumber, python-docx,
+   openpyxl, python-pptx, Pillow), l'etape `npm install` dans le README, et un controle au
+   demarrage qui affiche ce qui manque au lieu d'echouer en silence. Tant que ce point n'est
+   pas traite, personne d'autre que vous ne peut verifier quoi que ce soit.
+2. **Corriger C-01 et C-02 ensemble** : ancrer la regex anti-chemin, verifier reellement
    l'archive a la creation, ajouter le test « paquet cree apres configuration d'un
    fournisseur » (qui echoue aujourd'hui).
 2. **Fermer C-04 en premier** : c'est la seule fuite de contenu demontree. Prefixer les
@@ -471,9 +646,12 @@ aujourd'hui la seule preuve verifiable du produit.
    qui lance `node --test`, retirer `.pnpm-store/`, `graphify-out/` et `chatgpt_share.html`
    de l'index avec un `.gitignore` racine.
 
-### P1 — Faire exister le produit (environ 6 a 10 semaines)
+### P1 — Remplacer la simulation par du calcul (environ 6 a 10 semaines)
 
-7. **Brancher Ollama pour de bon** : chat et embeddings derriere `resolveAiRoute()`, avec
+7. **Un selecteur d'identite** : sans lui, le moteur d'habilitations reste du code mort et
+   la file d'approbation une impasse. Quelques heures pour rendre exploitable le meilleur
+   module du depot.
+8. **Brancher Ollama pour de bon** : chat et embeddings derriere `resolveAiRoute()`, avec
    delai d'expiration, budget de jetons, repli explicite et journalisation du modele et de
    ses parametres. Le mode `offline_strict` autorise le local.
 8. **Construire l'index hybride sur les segments existants** : BM25 lexical + embeddings
